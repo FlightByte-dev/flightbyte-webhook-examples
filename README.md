@@ -26,9 +26,9 @@
 
 <p align="center">
   <a href="https://flightbyte.dev/docs/webhooks"><b>Webhook docs</b></a> ·
+  <a href="https://app.flightbyte.dev/signup?utm_source=github&utm_medium=readme&utm_campaign=webhook-examples"><b>Get a free key</b></a> ·
   <a href="https://flightbyte.dev/guides/verifying-webhook-signatures"><b>Verifying signatures</b></a> ·
   <a href="https://flightbyte.dev/guides/flight-change-alerts-n8n"><b>n8n guide</b></a> ·
-  <a href="https://flightbyte.dev/get-api-key?plan=free&utm_source=github&utm_medium=readme&utm_campaign=webhook-examples"><b>Get a free key</b></a> ·
   <a href="https://t.me/flightbyte"><b>Support</b></a>
 </p>
 
