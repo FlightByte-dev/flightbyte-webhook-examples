@@ -20,7 +20,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CREDENTIALS, testCopy } from "./test-copy.mjs";
 
-const IMAGE = process.env.N8N_IMAGE ?? "docker.n8n.io/n8nio/n8n:2.44.4";
+// On 2.44 the first events at once do not collide, so expectAllTold would pass without the retry it checks.
+const IMAGE = process.env.N8N_IMAGE ?? "docker.n8n.io/n8nio/n8n:2.50.18";
 const N8N_PORT = Number(process.env.N8N_PORT ?? 5690);
 const STUB_PORT = Number(process.env.STUB_PORT ?? 4690);
 // Docker Desktop reaches the host's loopback; on Linux the container comes in through the bridge.
@@ -115,14 +116,19 @@ function prepare() {
   );
 }
 
+/**
+ * Ready once both webhooks turn a tampered event away. A valid one would reach
+ * "Skip retries already handled", and the check on events that arrive at once
+ * needs a workflow whose list of handled events does not exist yet.
+ */
 async function waitForN8n() {
   const deadline = Date.now() + 120_000;
   while (Date.now() < deadline) {
     const [alerts, pickup] = await Promise.all([
-      send("alerts", event("subscription.created")).catch(() => ({ status: 0 })),
-      send("pickup", event("subscription.created")).catch(() => ({ status: 0 })),
+      send("alerts", event("subscription.created"), { tamper: true }).catch(() => ({ status: 0 })),
+      send("pickup", event("subscription.created"), { tamper: true }).catch(() => ({ status: 0 })),
     ]);
-    if (alerts.status === 204 && pickup.status === 204) return drain();
+    if (alerts.status === 401 && pickup.status === 401) return drain();
     await sleep(1000);
   }
   throw new Error("n8n did not answer on both webhooks within two minutes");
@@ -210,6 +216,25 @@ async function expectTold(label, workflow, body, expected, extraChecks = () => {
   extraChecks(captured);
 }
 
+/**
+ * Sends three different events at the same moment and expects each to be told.
+ * They have to be the first valid events the workflow gets: n8n creates the
+ * list of handled events then, and only one execution can. The others must try
+ * again, because the 204 is already out and FlightByte will not resend them.
+ */
+async function expectAllTold(workflow, events, node, texts) {
+  const label = `first three ${workflow} events at once`;
+  const answers = await Promise.all(events.map((body) => send(workflow, body)));
+  const captured = told(await drain()).filter((m) => m.node === node);
+  const got = captured.map((m) => m.text ?? m.message);
+  check(`${label}: answers 204 to all`, answers.every(({ status }) => status === 204), `got ${answers.map(({ status }) => status).join(", ")}`);
+  check(
+    `${label}: tells all three`,
+    got.length === texts.length && texts.every((text) => got.some((line) => line.includes(text))),
+    `got ${got.length} of ${texts.length}: ${got.join(" | ") || "nothing"}`,
+  );
+}
+
 async function main() {
   await new Promise((ready) => stub.listen(STUB_PORT, STUB_HOST, ready));
   console.log(`Starting ${IMAGE} …`);
@@ -249,10 +274,27 @@ async function main() {
   await drain();
   check("alerts form: shows FlightByte's error", refused.title === "Could not watch this flight" && refused.message.includes("No TK9999"), `${refused.title} / ${refused.message}`);
 
-  console.log("\nFlight change alerts");
   const SLACK = "Post to Slack";
   const EMAIL = "Email the passenger";
   const SMS = "Text the passenger";
+  const DRIVER = "Text the driver";
+
+  // Before any other valid event, see expectAllTold.
+  console.log("\nEvents that arrive at once");
+  await expectAllTold(
+    "alerts",
+    ["B1", "B2", "B3"].map((gate) => event("flight.updated", [change("departure.gate.changed", "departure.gate", "A11", gate)])),
+    SLACK,
+    ["B1", "B2", "B3"].map((gate) => `Departure gate is now ${gate}`),
+  );
+  await expectAllTold(
+    "pickup",
+    ["5", "6", "7"].map((belt) => event("flight.updated", [change("arrival.baggage.changed", "arrival.baggage", null, belt)], { metadata: {} })),
+    DRIVER,
+    ["5", "6", "7"].map((belt) => `belt ${belt}`),
+  );
+
+  console.log("\nFlight change alerts");
   await expectTold(
     "gate change",
     "alerts",
@@ -312,7 +354,6 @@ async function main() {
   );
 
   console.log("\nAirport pickup");
-  const DRIVER = "Text the driver";
   const pickupEvent = (changes, flight) => event("flight.updated", changes, { flight, metadata: {} });
   await expectTold("departed", "pickup", pickupEvent([change("flight.departed", "status.phase", "boarding", "departed")]), [DRIVER], (c) =>
     check("departed: driver text", message(c, DRIVER).message === "TK1848 has left Athens. Lands about 14:15 at IST. Passenger: Ayşe Yılmaz." && message(c, DRIVER).to === "+905329876543", JSON.stringify(message(c, DRIVER))),

@@ -149,7 +149,7 @@ node n8n/build.mjs        # writes n8n/workflows/*.json
 node n8n/test/run.mjs     # runs both workflows on a real n8n; needs Docker only
 ```
 
-The test starts n8n 2.44 in Docker and puts a local stub in place of Slack, SendGrid, Twilio and the FlightByte API. It then submits both forms, sends signed events (including a real TK1 snapshot), and checks who is told what. It also checks that tampered, stale and repeated deliveries are refused or skipped.
+The test starts n8n 2.50 in Docker and puts a local stub in place of Slack, SendGrid, Twilio and the FlightByte API. It then submits both forms, sends signed events (including a real TK1 snapshot), and checks who is told what. It also checks that tampered, stale and repeated deliveries are refused or skipped.
 
 ## What's in here
 

@@ -525,6 +525,9 @@
         1100,
         330
       ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 500,
       "parameters": {
         "operation": "removeItemsSeenInPreviousExecutions",
         "dedupeValue": "={{ $json.body.id }}",

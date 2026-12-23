@@ -363,6 +363,11 @@ function receiver(wf, path, [x, y]) {
     type: "n8n-nodes-base.removeDuplicates",
     typeVersion: 2,
     position: [x + 1100, y - 90],
+    // Events that arrive at once share one list of handled ids. When they are the first ones, every
+    // execution tries to create it and all but one fail. The 204 is already out, so try again here.
+    retryOnFail: true,
+    maxTries: 5,
+    waitBetweenTries: 500,
     parameters: { operation: "removeItemsSeenInPreviousExecutions", dedupeValue: "={{ $json.body.id }}", options: {} },
   });
   wf.link(hook, text);
